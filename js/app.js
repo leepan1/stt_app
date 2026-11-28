@@ -178,6 +178,15 @@ function statusOf(meeting, memberId) {
   return meeting.attendance ? meeting.attendance[memberId] : undefined;
 }
 
+/* Belastung einer Person bei einem Treffen: Umlage, bei unentschuldigtem
+   Fehlen plus Strafe; ohne Eintrag 0. */
+function meetingCharge(meeting, memberId) {
+  if (!meeting || !meeting.attendance) return 0;
+  const st = meeting.attendance[memberId];
+  if (!st) return 0;
+  return meeting.amount + (st === 'absent' ? state.settings.penalty : 0);
+}
+
 /* Geschuldet pro Person:
    - anwesend oder entschuldigt: Umlage
    - unentschuldigt gefehlt: Umlage + Strafe
@@ -424,18 +433,33 @@ function renderDashboard() {
       (transferRows.length > 5 ? `<div class="sub" style="padding:8px 0 0;">… und ${transferRows.length - 5} weitere</div>` : '')
     : '<div class="sub" style="padding:4px 0;">Noch nichts überwiesen.</div>';
 
+  /* Letzter vergangener und nächster kommender Termin */
+  const sortedMeetings = [...state.meetings].sort((a, b) => a.date.localeCompare(b.date));
+  const lastMeeting = [...sortedMeetings].reverse().find((mt) => mt.date < todayISO()) || null;
+  const nextMeeting = sortedMeetings.find((mt) => mt.date >= todayISO()) || null;
+
   const salden = members
-    .map((m) => ({ m, bal: balanceOf(m.id), misses: unexcusedAbsences(m.id) }))
+    .map((m) => ({
+      m,
+      bal: balanceOf(m.id),
+      misses: unexcusedAbsences(m.id),
+      lastDue: lastMeeting ? meetingCharge(lastMeeting, m.id) : null,
+      nextDue: nextMeeting ? meetingCharge(nextMeeting, m.id) : null
+    }))
     .sort((a, b) => a.bal - b.bal);
 
   const saldoHtml = salden.length
-    ? salden.map(({ m, bal, misses }) => `
+    ? salden.map(({ m, bal, misses, lastDue, nextDue }) => `
       <div class="row">
         <div>
           <div class="name">${esc(m.name)}</div>
           <div class="sub">${bal > 0 ? 'Stammtisch schuldet ' + fmt(bal) : 'gezahlt ' + fmt(paidByMember(m.id)) + ' · geschuldet ' + fmt(owedByMember(m.id))}${misses ? ' · ' + misses + '× unentschuldigt gefehlt' : ''}</div>
         </div>
-        <span class="badge ${bal >= 0 ? 'pos' : 'neg'}">${fmt(bal)}</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="badge neutral" title="Fällig nächster Termin">${nextDue == null ? '–' : fmt(nextDue)}</span>
+          <span class="badge neutral" title="Fällig letzter Termin">${lastDue == null ? '–' : fmt(lastDue)}</span>
+          <span class="badge ${bal >= 0 ? 'pos' : 'neg'}">${fmt(bal)}</span>
+        </div>
       </div>`).join('')
     : '<div class="empty">Noch keine Leute angelegt.<br>Lege sie unter „Leute“ an.</div>';
 
@@ -474,7 +498,7 @@ function renderDashboard() {
       <div class="sub">Nächster Stammtisch: ${fmtDate(nextStammtischISO())} (letzter Freitag im Monat)</div>
     </div>
     <div class="section-title">Salden pro Person</div>
-    <div class="sub" style="margin-bottom:8px;">Fällig beim nächsten Treffen</div>
+    <div class="sub" style="margin-bottom:8px;">Je Person: fällig nächster Termin${nextMeeting ? ' (' + fmtDate(nextMeeting.date) + ')' : ' (noch keiner angelegt)'} · fällig letzter Termin${lastMeeting ? ' (' + fmtDate(lastMeeting.date) + ')' : ''} · Saldo gesamt</div>
     <div class="card">${saldoHtml}</div>
   `;
 
@@ -758,21 +782,31 @@ function meetingForm(editId) {
     </div>
   `);
 
-  /* Saldo nach diesem Termin je Person: aktueller Stand minus Umlage
-     (+ Strafe bei unentschuldigtem Fehlen). Wurde „bezahlt" abgehakt,
-     gleicht die kommende Einzahlung den Betrag aus. Rot = muss zahlen,
-     grün = Guthaben. */
+  /* Saldo nach diesem Termin je Person. Beim Bearbeiten eines schon
+     gespeicherten Treffens sind dessen Belastung und evtl. gebuchte
+     Zahlungen bereits im Saldo enthalten — sie werden herausgerechnet,
+     damit nichts doppelt zählt. Rot = muss zahlen, grün = Guthaben. */
   const updateBalances = () => {
     const amount = parseEuro(document.getElementById('mf-amount').value) || 0;
     const penalty = state.settings.penalty;
     document.querySelectorAll('.mf-balance').forEach((el) => {
-      const btn = document.querySelector('.status-btn[data-member="' + el.dataset.member + '"]');
+      const mid = el.dataset.member;
+      const btn = document.querySelector('.status-btn[data-member="' + mid + '"]');
       const st = btn ? btn.dataset.status : 'present';
-      const paid = document.querySelector('.paid-check[data-member="' + el.dataset.member + '"]');
+      const paid = document.querySelector('.paid-check[data-member="' + mid + '"]');
       let due = 0;
       if (st === 'present' || st === 'excused') due = amount;
       else if (st === 'absent') due = amount + penalty;
-      const saldo = balanceOf(el.dataset.member) - (paid && paid.checked ? 0 : due);
+      let oldNet = 0; // Zahlungen minus Belastung dieses Treffens (schon im Saldo)
+      if (meeting) {
+        const oldSt = meeting.attendance ? meeting.attendance[mid] : undefined;
+        const oldCharge = oldSt ? meeting.amount + (oldSt === 'absent' ? penalty : 0) : 0;
+        const oldPaid = state.payments
+          .filter((p) => p.meetingId === meeting.id && p.memberId === mid)
+          .reduce((s, p) => s + p.amount, 0);
+        oldNet = oldPaid - oldCharge;
+      }
+      const saldo = balanceOf(mid) - oldNet - (paid && paid.checked ? 0 : due);
       if (saldo < 0) el.innerHTML = '<span class="txt-neg">-' + fmt(-saldo) + '</span>';
       else if (saldo > 0) el.innerHTML = '<span class="txt-pos">+' + fmt(saldo) + '</span>';
       else el.innerHTML = '<span class="sub">' + fmt(0) + '</span>';
