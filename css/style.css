@@ -4,7 +4,7 @@
   --text: #1f2937;
   --muted: #6b7280;
   --accent: #2c3e50;
-  --accent-2: #3498db;
+  --accent-2: #4f7396;
   --green: #1e8e5a;
   --red: #c0392b;
   --border: #e5e7eb;
@@ -46,7 +46,7 @@ html, body {
   flex: 1;
   border: none;
   background: none;
-  padding: 12px 2px;
+  padding: 16px 2px;
   font-size: 0.72rem;
   color: var(--muted);
   cursor: pointer;
@@ -54,7 +54,7 @@ html, body {
 .tab.active { color: var(--accent-2); font-weight: 600; }
 
 main {
-  padding: 16px 16px calc(76px + env(safe-area-inset-bottom));
+  padding: 16px 16px calc(90px + env(safe-area-inset-bottom));
   max-width: 640px;
   margin: 0 auto;
 }

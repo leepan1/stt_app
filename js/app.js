@@ -3,7 +3,7 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
-const BUILD_STAMP = '28.11.2026, 18:24 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
+const BUILD_STAMP = '28.11.2026, 18:25 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
