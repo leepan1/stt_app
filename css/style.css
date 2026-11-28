@@ -97,6 +97,15 @@ main {
 .row .name { font-weight: 500; }
 .row .sub { margin-top: 2px; }
 
+/* Chevron: signalisiert antippbare Zeile mit Detailansicht */
+.chev {
+  color: var(--muted);
+  font-size: 1.5rem;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+
 .badge {
   display: inline-block;
   padding: 2px 8px;

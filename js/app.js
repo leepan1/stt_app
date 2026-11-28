@@ -3,7 +3,7 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
-const BUILD_STAMP = '28.11.2026, 17:26 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
+const BUILD_STAMP = '28.11.2026, 18:24 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
@@ -591,6 +591,7 @@ function renderMeetings() {
         <div>
           <button class="btn small secondary" data-edit-meeting="${m.id}">Ändern</button>
           <button class="btn small danger" data-del-meeting="${m.id}">×</button>
+          <span class="chev">›</span>
         </div>
       </div>`;
       }).join('')
@@ -599,6 +600,7 @@ function renderMeetings() {
   app.innerHTML = `
     ${rotationCard}
     <div class="card">${list}</div>
+    <div class="sub" style="margin:-4px 0 12px 4px;">Treffen antippen für Details, „Ändern“ zum Bearbeiten.</div>
     <button class="btn full" id="btn-new-meeting">+ Neues Treffen</button>
   `;
 
@@ -915,6 +917,7 @@ function renderTrips() {
           ${badge}
           <button class="btn small secondary" data-edit-trip="${t.id}">Ändern</button>
           <button class="btn small danger" data-del-trip="${t.id}">×</button>
+          <span class="chev">›</span>
         </div>
       </div>`;
       }).join('')
@@ -925,6 +928,7 @@ function renderTrips() {
     ${historyCard}
     <div class="section-title">Ausflüge</div>
     <div class="card">${list}</div>
+    <div class="sub" style="margin:-4px 0 12px 4px;">Ausflug antippen für Details (Abhebungen, Überweisungen, Ausgaben), „Ändern“ für Titel und Datum.</div>
     <button class="btn full" id="btn-new-trip">+ Neuer Ausflug</button>
   `;
 

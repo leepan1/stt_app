@@ -11,7 +11,7 @@ index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
 css/style.css   Styling (mobil-first, Dark-Header, Cards)
 js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
 sw.js           Service Worker für Offline-Fähigkeit (Cache-Version wird
-                pro Änderung erhöht, aktuell v20)
+                pro Änderung erhöht, aktuell v21)
 manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
 icons/icon.svg  App-Icon
 ```
@@ -21,6 +21,10 @@ Abhängigkeiten, keine Build-Step nötig — Dateien einfach von einem
 statischen Webserver ausliefern).
 
 ## Bedienung (Tab-Leiste)
+
+Antippbare Zeilen (Treffen, Ausflüge) tragen rechts ein **›** — das öffnet
+die Detailansicht. Die Knöpfe „Ändern“ und „×“ wirken nur auf die Zeile
+selbst (Bearbeiten bzw. Löschen).
 
 | Tab | Funktion |
 |---|---|
