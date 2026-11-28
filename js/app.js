@@ -3,6 +3,7 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
+const BUILD_STAMP = '28.11.2026, 17:14 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
@@ -1782,7 +1783,7 @@ function renderSettings() {
       <button class="btn danger full" id="btn-reset">Zurücksetzen</button>
     </div>
     <div class="card">
-      <div class="sub">Stammtisch-Kasse · Version 1.7</div>
+      <div class="sub">Stammtisch-Kasse · Version 1.7<br>Stand: ${BUILD_STAMP}</div>
     </div>
     <input type="file" id="import-file" accept="application/json" style="display:none">
   `;

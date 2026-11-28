@@ -11,7 +11,7 @@ index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
 css/style.css   Styling (mobil-first, Dark-Header, Cards)
 js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
 sw.js           Service Worker für Offline-Fähigkeit (Cache-Version wird
-                pro Änderung erhöht, aktuell v14)
+                pro Änderung erhöht, aktuell v18)
 manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
 icons/icon.svg  App-Icon
 ```
@@ -29,7 +29,7 @@ statischen Webserver ausliefern).
 | **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Überweisungen für Verkehr/Hotel (geplant/überwiesen), Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen; Ziel jederzeit nachträglich änderbar |
 | **Zahlungen** | Einzahlungen und Auslagen (jemand hat für alle vorgezahlt, z. B. Weihnachtsfeier) |
 | **Leute** | Mitglieder anlegen/aktiv schalten, Detailansicht mit Saldo, Fehlterminen, Historie; Start-Saldo (Bestandsschuld oder Guthaben vor App-Start) |
-| **Mehr** | Umlage & Strafbetrag einstellen, Backup exportieren/importieren, alles zurücksetzen |
+| **Mehr** | Umlage & Strafbetrag einstellen, Backup exportieren/importieren, alles zurücksetzen. Unten steht der „Stand" (Datum/Uhrzeit der letzten Änderung, Konstante `BUILD_STAMP` in `js/app.js`) — wird vor jedem Push aktualisiert und zeigt auf dem Handy, ob das neue Update schon angekommen ist |
 
 ## Wie gerechnet wird
 
