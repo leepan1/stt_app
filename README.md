@@ -11,7 +11,7 @@ index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
 css/style.css   Styling (mobil-first, Dark-Header, Cards)
 js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
 sw.js           Service Worker für Offline-Fähigkeit (Cache-Version wird
-                pro Änderung erhöht, aktuell v18)
+                pro Änderung erhöht, aktuell v19)
 manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
 icons/icon.svg  App-Icon
 ```
@@ -115,8 +115,9 @@ hochzählen (z. B. von v13 auf v14), sonst sieht man die alte Version.
 
 Daten liegen nur **in dem jeweiligen Browser/Gerät** — es gibt keinen
 Server. Deshalb unter *Mehr → Backup* regelmäßig als JSON-Datei
-exportieren (z. B. in eine Chat-Gruppe schicken). Die App merkt sich das
-Datum der letzten Sicherung und warnt ab 30 Tagen bzw. wenn nie
+exportieren (z. B. in eine Chat-Gruppe schicken). Die Export-Datei heißt
+`stt_app_backup_<yyyy-mm-dd>.json` (Datum des Exporttags). Die App merkt
+sich das Datum der letzten Sicherung und warnt ab 30 Tagen bzw. wenn nie
 exportiert wurde. Import überschreibt nach Rückfrage alle vorhandenen
 Daten.
 

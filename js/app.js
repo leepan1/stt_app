@@ -3,7 +3,7 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
-const BUILD_STAMP = '28.11.2026, 17:14 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
+const BUILD_STAMP = '28.11.2026, 17:23 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
@@ -1804,7 +1804,7 @@ function renderSettings() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'stammtisch-kasse-' + todayISO() + '.json';
+    a.download = 'stt_app_backup_' + todayISO() + '.json';
     a.click();
     URL.revokeObjectURL(a.href);
     state.settings.lastBackup = todayISO();
