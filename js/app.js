@@ -178,15 +178,6 @@ function statusOf(meeting, memberId) {
   return meeting.attendance ? meeting.attendance[memberId] : undefined;
 }
 
-/* Belastung einer Person bei einem Treffen: Umlage, bei unentschuldigtem
-   Fehlen plus Strafe; ohne Eintrag 0. */
-function meetingCharge(meeting, memberId) {
-  if (!meeting || !meeting.attendance) return 0;
-  const st = meeting.attendance[memberId];
-  if (!st) return 0;
-  return meeting.amount + (st === 'absent' ? state.settings.penalty : 0);
-}
-
 /* Geschuldet pro Person:
    - anwesend oder entschuldigt: Umlage
    - unentschuldigt gefehlt: Umlage + Strafe
@@ -433,33 +424,18 @@ function renderDashboard() {
       (transferRows.length > 5 ? `<div class="sub" style="padding:8px 0 0;">… und ${transferRows.length - 5} weitere</div>` : '')
     : '<div class="sub" style="padding:4px 0;">Noch nichts überwiesen.</div>';
 
-  /* Letzter vergangener und nächster kommender Termin */
-  const sortedMeetings = [...state.meetings].sort((a, b) => a.date.localeCompare(b.date));
-  const lastMeeting = [...sortedMeetings].reverse().find((mt) => mt.date < todayISO()) || null;
-  const nextMeeting = sortedMeetings.find((mt) => mt.date >= todayISO()) || null;
-
   const salden = members
-    .map((m) => ({
-      m,
-      bal: balanceOf(m.id),
-      misses: unexcusedAbsences(m.id),
-      lastDue: lastMeeting ? meetingCharge(lastMeeting, m.id) : null,
-      nextDue: nextMeeting ? meetingCharge(nextMeeting, m.id) : null
-    }))
+    .map((m) => ({ m, bal: balanceOf(m.id), misses: unexcusedAbsences(m.id) }))
     .sort((a, b) => a.bal - b.bal);
 
   const saldoHtml = salden.length
-    ? salden.map(({ m, bal, misses, lastDue, nextDue }) => `
+    ? salden.map(({ m, bal, misses }) => `
       <div class="row">
         <div>
           <div class="name">${esc(m.name)}</div>
           <div class="sub">${bal > 0 ? 'Stammtisch schuldet ' + fmt(bal) : 'gezahlt ' + fmt(paidByMember(m.id)) + ' · geschuldet ' + fmt(owedByMember(m.id))}${misses ? ' · ' + misses + '× unentschuldigt gefehlt' : ''}</div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <span class="badge neutral" title="Fällig nächster Termin">${nextDue == null ? '–' : fmt(nextDue)}</span>
-          <span class="badge neutral" title="Fällig letzter Termin">${lastDue == null ? '–' : fmt(lastDue)}</span>
-          <span class="badge ${bal >= 0 ? 'pos' : 'neg'}">${fmt(bal)}</span>
-        </div>
+        <span class="badge ${bal >= 0 ? 'pos' : 'neg'}">${fmt(bal)}</span>
       </div>`).join('')
     : '<div class="empty">Noch keine Leute angelegt.<br>Lege sie unter „Leute“ an.</div>';
 
@@ -498,7 +474,7 @@ function renderDashboard() {
       <div class="sub">Nächster Stammtisch: ${fmtDate(nextStammtischISO())} (letzter Freitag im Monat)</div>
     </div>
     <div class="section-title">Salden pro Person</div>
-    <div class="sub" style="margin-bottom:8px;">Je Person: fällig nächster Termin${nextMeeting ? ' (' + fmtDate(nextMeeting.date) + ')' : ' (noch keiner angelegt)'} · fällig letzter Termin${lastMeeting ? ' (' + fmtDate(lastMeeting.date) + ')' : ''} · Saldo gesamt</div>
+    <div class="sub" style="margin-bottom:8px;">Saldo aktuell (alle Treffen)</div>
     <div class="card">${saldoHtml}</div>
   `;
 

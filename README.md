@@ -24,7 +24,7 @@ statischen Webserver ausliefern).
 
 | Tab | Funktion |
 |---|---|
-| **Überblick** | Kontostände aller Aktiven mit je zwei Spalten: fällig nächster Termin und fällig letzter Termin (Umlage, bei unentschuldigtem Fehlen + Strafe) plus Saldo gesamt, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag (mit Aufschlüsselung), Überweisungs-Historie (auch Ausflug-Überweisungen), nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet), Ort-Rotation ("wer bestimmt") |
+| **Überblick** | Kontostände aller Aktiven, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag (mit Aufschlüsselung), Überweisungs-Historie (auch Ausflug-Überweisungen), nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet), Ort-Rotation ("wer bestimmt") |
 | **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person (Vorauswahl: fehlt; Roman: entschuldigt). Saldo-Vorschau je Person (rot = muss zahlen, grün = Guthaben) und „bezahlt"-Abhaken, das automatisch eine Einzahlung bucht |
 | **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Überweisungen für Verkehr/Hotel (geplant/überwiesen), Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen; Ziel jederzeit nachträglich änderbar |
 | **Zahlungen** | Einzahlungen und Auslagen (jemand hat für alle vorgezahlt, z. B. Weihnachtsfeier) |
