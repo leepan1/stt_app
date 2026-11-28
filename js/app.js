@@ -664,9 +664,13 @@ function meetingForm(editId) {
     return;
   }
 
-  const current = meeting
-    ? (id) => statusOf(meeting, id) || 'present'
-    : (id) => 'present';
+  /* Vorauswahl: bei vorhandenen Treffen der eingetragene Status
+     (ohne Eintrag: anwesend). Bei neuen Treffen: fehlt; Roman ist
+     standardmäßig entschuldigt. */
+  const defaultStatus = (m) => {
+    if (meeting) return statusOf(meeting, m.id) || 'present';
+    return m.name.trim().toLowerCase() === 'roman' ? 'excused' : 'absent';
+  };
 
   /* Wer hat den Betrag für dieses Treffen schon bezahlt?
      (Erfasst über die Zahlungen mit meetingId) */
@@ -719,7 +723,7 @@ function meetingForm(editId) {
       <label>Wer war da? (Tippen wechselt: Anwesend → Entschuldigt → Fehlt)</label>
       <div class="card" style="margin-bottom:0">
         ${activeMembers.map((m) => {
-          const st = current(m.id);
+          const st = defaultStatus(m);
           return `
           <div class="check-row">
             <span>${esc(m.name)} <span class="mf-balance" data-member="${m.id}"></span></span>
