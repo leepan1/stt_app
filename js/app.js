@@ -34,6 +34,10 @@ function normalizeState() {
   state.members.forEach((m) => {
     if (m.initialBalance == null || isNaN(m.initialBalance)) m.initialBalance = 0;
   });
+  // Bestehende Ausflüge: Feld für direkte Bank-Überweisungen ergänzen
+  state.trips.forEach((t) => {
+    if (!Array.isArray(t.bankTransfers)) t.bankTransfers = [];
+  });
   // Migration alter Daten: attendees-Array -> attendance-Objekt (alle als anwesend)
   state.meetings.forEach((m) => {
     if (!m.attendance && Array.isArray(m.attendees)) {
@@ -395,20 +399,29 @@ function renderDashboard() {
   const members = state.members.filter((m) => m.active !== false);
   const bank = state.settings.bankBalance;
 
-  const transfers = [...state.transfers]
-    .filter((t) => t.kind === 'deposit')
-    .sort((a, b) => b.date.localeCompare(a.date));
+  /* Überweisungs-Historie: Kasse → Bank und Ausflüge → Empfänger (Hotel, Verkehr) */
+  const transferRows = [
+    ...state.transfers.filter((t) => t.kind === 'deposit').map((t) => ({
+      id: t.id, date: t.date, amount: t.amount, label: '→ Bank',
+      sub: t.note || '', deletable: true
+    })),
+    ...state.trips.flatMap((trip) => (trip.bankTransfers || []).filter((x) => x.booked).map((x) => ({
+      id: x.id, date: x.date, amount: x.amount,
+      label: '→ ' + (x.label || 'Ausflug'),
+      sub: 'Ausflug ' + trip.title, deletable: false
+    })))
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
-  const transferList = transfers.length
-    ? transfers.slice(0, 5).map((t) => `
+  const transferList = transferRows.length
+    ? transferRows.slice(0, 5).map((t) => `
         <div class="row">
           <div>
-            <div class="name">→ Bank ${fmt(t.amount)}</div>
-            <div class="sub">${fmtDate(t.date)}${t.note ? ' · ' + esc(t.note) : ''}</div>
+            <div class="name">${esc(t.label)} ${fmt(t.amount)}</div>
+            <div class="sub">${fmtDate(t.date)}${t.sub ? ' · ' + esc(t.sub) : ''}</div>
           </div>
-          <button class="btn small danger" data-del-transfer="${t.id}">×</button>
+          ${t.deletable ? `<button class="btn small danger" data-del-transfer="${t.id}">×</button>` : ''}
         </div>`).join('') +
-      (transfers.length > 5 ? `<div class="sub" style="padding:8px 0 0;">… und ${transfers.length - 5} weitere</div>` : '')
+      (transferRows.length > 5 ? `<div class="sub" style="padding:8px 0 0;">… und ${transferRows.length - 5} weitere</div>` : '')
     : '<div class="sub" style="padding:4px 0;">Noch nichts überwiesen.</div>';
 
   const salden = members
@@ -436,7 +449,7 @@ function renderDashboard() {
       <div class="card">
         <div class="sub">Noch zu überweisen</div>
         <div class="big-number ${pending > 0 ? 'neg' : 'pos'}">${fmt(pending)}</div>
-        <div class="sub" style="margin-top:4px;">Eingenommen: ${fmt(totalCash())} · davon aus Treffen: ${fmt(meetingCash())} · schon überwiesen: ${fmt(sumDeposits())} · abgehoben: ${fmt(sumWithdrawals())}</div>
+        <div class="sub" style="margin-top:4px;">Eingenommen: ${fmt(totalCash())} · davon aus Treffen: ${fmt(meetingCash())} · zur Bank überwiesen: ${fmt(sumDeposits())} · abgehoben: ${fmt(sumWithdrawals())}</div>
         <button class="btn small" id="btn-book-transfer" style="margin-top:6px;" ${pending <= 0 ? 'disabled style="margin-top:6px; opacity:0.4;"' : ''}>Als überwiesen buchen</button>
       </div>
     </div>
@@ -461,6 +474,7 @@ function renderDashboard() {
       <div class="sub">Nächster Stammtisch: ${fmtDate(nextStammtischISO())} (letzter Freitag im Monat)</div>
     </div>
     <div class="section-title">Salden pro Person</div>
+    <div class="sub" style="margin-bottom:8px;">Fällig beim nächsten Treffen</div>
     <div class="card">${saldoHtml}</div>
   `;
 
@@ -887,6 +901,7 @@ function renderTrips() {
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           ${badge}
+          <button class="btn small secondary" data-edit-trip="${t.id}">Ändern</button>
           <button class="btn small danger" data-del-trip="${t.id}">×</button>
         </div>
       </div>`;
@@ -917,6 +932,12 @@ function renderTrips() {
   document.getElementById('btn-new-trip').addEventListener('click', () => tripForm());
   app.querySelectorAll('[data-open-trip]').forEach((row) =>
     row.addEventListener('click', () => tripDetail(row.dataset.openTrip))
+  );
+  app.querySelectorAll('[data-edit-trip]').forEach((b) =>
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      tripForm(b.dataset.editTrip);
+    })
   );
   app.querySelectorAll('[data-del-trip]').forEach((b) =>
     b.addEventListener('click', (e) => {
@@ -1013,8 +1034,8 @@ function tripForm(editId) {
   openModal(`
     <h2>${trip ? 'Ausflug bearbeiten' : 'Neuer Ausflug'}</h2>
     <div class="field">
-      <label>Titel</label>
-      <input type="text" id="trf-title" value="${trip ? esc(trip.title) : ''}" placeholder="z. B. Wandern im Harz">
+      <label>Titel / Ziel – kann nachgetragen werden, sobald es feststeht</label>
+      <input type="text" id="trf-title" value="${trip ? esc(trip.title) : ''}" placeholder="z. B. Wandern im Harz, noch offen">
     </div>
     <div class="field">
       <label>Datum</label>
@@ -1044,6 +1065,8 @@ function tripDetail(tripId) {
   const t = state.trips.find((x) => x.id === tripId);
   if (!t) return;
   const n = tripNumbers(t);
+  const bookedTransfers = (t.bankTransfers || []).filter((x) => x.booked).reduce((s, x) => s + x.amount, 0);
+  const plannedTransfers = (t.bankTransfers || []).filter((x) => !x.booked).reduce((s, x) => s + x.amount, 0);
 
   const withdrawRows = (t.withdrawals || []).length
     ? t.withdrawals.map((w) => `
@@ -1070,6 +1093,20 @@ function tripDetail(tripId) {
         </div>`).join('')
     : '<div class="sub" style="padding:4px 0;">Noch keine Ausgaben erfasst.</div>';
 
+  const tripTransferRows = (t.bankTransfers || []).length
+    ? t.bankTransfers.map((x) => `
+        <div class="row">
+          <div>
+            <div class="name">${esc(x.label)} · ${fmt(x.amount)}</div>
+            <div class="sub">${fmtDate(x.date)}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" class="btn small ${x.booked ? '' : 'secondary'}" data-toggle-ttransfer="${x.id}">${x.booked ? 'überwiesen' : 'geplant'}</button>
+            <button class="btn small danger" data-del-ttransfer="${x.id}">×</button>
+          </div>
+        </div>`).join('')
+    : '<div class="sub" style="padding:4px 0;">Noch keine Überweisungen erfasst.</div>';
+
   let bilanz;
   if (n.rest > 0) {
     bilanz = `<div class="big-number pos" style="font-size:1.5rem;">+${fmt(n.rest)} übrig</div>
@@ -1091,6 +1128,10 @@ function tripDetail(tripId) {
     <div class="card">${withdrawRows}
       <button class="btn small secondary" id="btn-add-withdraw" style="margin-top:8px;">+ Abhebung erfassen</button>
     </div>
+    <div class="section-title">Überweisungen (z. B. Verkehr, Hotel)</div>
+    <div class="card">${tripTransferRows}
+      <button class="btn small secondary" id="btn-add-ttransfer" style="margin-top:8px;">+ Überweisung erfassen</button>
+    </div>
     <div class="section-title">Ausgaben</div>
     <div class="card">${expenseRows}
       <button class="btn small secondary" id="btn-add-expense" style="margin-top:8px;">+ Ausgabe erfassen</button>
@@ -1098,6 +1139,7 @@ function tripDetail(tripId) {
     <div class="section-title">Bilanz</div>
     <div class="card">
       <div class="sub">Abgehoben ${fmt(n.abgehoben)} · vorgestreckt ${fmt(n.vorgestreckt)} · Kosten ${fmt(n.ausgaben)}</div>
+      ${(t.bankTransfers || []).length ? `<div class="sub" style="margin-top:2px;">Dazu vom Konto überwiesen: ${fmt(bookedTransfers)}${plannedTransfers ? ' · geplant: ' + fmt(plannedTransfers) : ''}</div>` : ''}
       <div style="margin-top:6px;">${bilanz}</div>
     </div>
     <div class="btn-row">
@@ -1108,6 +1150,23 @@ function tripDetail(tripId) {
 
   document.getElementById('btn-add-withdraw').addEventListener('click', () => withdrawForm(t.id));
   document.getElementById('btn-add-expense').addEventListener('click', () => expenseForm(t.id));
+  document.getElementById('btn-add-ttransfer').addEventListener('click', () => tripTransferForm(t.id));
+  document.querySelectorAll('[data-toggle-ttransfer]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const x = t.bankTransfers.find((y) => y.id === b.dataset.toggleTtransfer);
+      if (x) {
+        x.booked = !x.booked;
+        save(); tripDetail(t.id);
+        toast(x.booked ? 'Als überwiesen gebucht' : 'Zurück auf geplant');
+      }
+    })
+  );
+  document.querySelectorAll('[data-del-ttransfer]').forEach((b) =>
+    b.addEventListener('click', () => {
+      t.bankTransfers = t.bankTransfers.filter((y) => y.id !== b.dataset.delTtransfer);
+      save(); tripDetail(t.id); toast('Überweisung gelöscht');
+    })
+  );
   const distBtn = document.getElementById('btn-distribute');
   if (distBtn) distBtn.addEventListener('click', () => distributeForm(t.id));
   document.getElementById('td-close').addEventListener('click', closeModal);
@@ -1152,6 +1211,52 @@ function withdrawForm(tripId) {
     if (isNaN(amount) || amount <= 0) { toast('Betrag angeben'); return; }
     t.withdrawals.push({ id: uid(), amount, note });
     save(); closeModal(); tripDetail(t.id); toast('Abhebung erfasst');
+  });
+}
+
+/* Direkte Überweisung vom Konto für Ausflug-Kosten (z. B. Verkehr, Hotel).
+   Mit Haken „überwiesen" zählt sie als abgeflossen (mindert „Noch zu
+   überweisen") und taucht in der Überweisungs-Historie auf. */
+function tripTransferForm(tripId) {
+  const t = state.trips.find((x) => x.id === tripId);
+  if (!t) return;
+  openModal(`
+    <h2>Überweisung erfassen</h2>
+    <div class="sub" style="margin-bottom:12px;">Kosten für „${esc(t.title)}“, die vom Konto überwiesen werden (z. B. Bus, Hotel). Ohne Haken gilt sie als geplant. Der Kreis der Stammtisch-Kasse („Noch zu überweisen“) bleibt davon unberührt.</div>
+    <div class="field">
+      <label>Wofür?</label>
+      <input type="text" id="ttf-label" placeholder="z. B. Hotel, Bahnkarten">
+    </div>
+    <div class="field">
+      <label>Betrag (€)</label>
+      <input type="number" id="ttf-amount" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 180.00">
+    </div>
+    <div class="field">
+      <label>Datum</label>
+      <input type="date" id="ttf-date" value="${todayISO()}">
+    </div>
+    <div class="check-row">
+      <span>Bereits überwiesen</span>
+      <input type="checkbox" id="ttf-booked">
+    </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="ttf-cancel">Abbrechen</button>
+      <button class="btn" id="ttf-save">Speichern</button>
+    </div>
+  `);
+  document.getElementById('ttf-cancel').addEventListener('click', closeModal);
+  document.getElementById('ttf-save').addEventListener('click', () => {
+    const label = document.getElementById('ttf-label').value.trim();
+    const amount = parseEuro(document.getElementById('ttf-amount').value);
+    const date = document.getElementById('ttf-date').value;
+    const booked = document.getElementById('ttf-booked').checked;
+    if (!label || isNaN(amount) || amount <= 0 || !date) {
+      toast('Zweck, Betrag und Datum angeben');
+      return;
+    }
+    t.bankTransfers.push({ id: uid(), label, amount, date, booked });
+    save(); closeModal(); tripDetail(tripId);
+    toast(booked ? 'Überweisung gebucht' : 'Als geplant erfasst');
   });
 }
 

@@ -10,12 +10,13 @@ komplett offline im Browser, ohne Server und ohne Anmeldung.
 index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
 css/style.css   Styling (mobil-first, Dark-Header, Cards)
 js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
-sw.js           Service Worker für Offline-Fähigkeit (Cache "stt-kasse-v7")
+sw.js           Service Worker für Offline-Fähigkeit (Cache-Version wird
+                pro Änderung erhöht, aktuell v14)
 manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
 icons/icon.svg  App-Icon
 ```
 
-Die ganze Logik steckt in `js/app.js` (~1700 Zeilen, Vanilla JS ohne
+Die ganze Logik steckt in `js/app.js` (~1850 Zeilen, Vanilla JS ohne
 Abhängigkeiten, keine Build-Step nötig — Dateien einfach von einem
 statischen Webserver ausliefern).
 
@@ -23,9 +24,9 @@ statischen Webserver ausliefern).
 
 | Tab | Funktion |
 |---|---|
-| **Überblick** | Kontostände aller Aktiven, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag, nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet), Ort-Rotation ("wer bestimmt") |
-| **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person: anwesend, entschuldigt, unentschuldigt fehlend |
-| **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen |
+| **Überblick** | Kontostände aller Aktiven, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag (mit Aufschlüsselung), Überweisungs-Historie (auch Ausflug-Überweisungen), nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet), Ort-Rotation ("wer bestimmt") |
+| **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person (Vorauswahl: fehlt; Roman: entschuldigt). Saldo-Vorschau je Person (rot = muss zahlen, grün = Guthaben) und „bezahlt"-Abhaken, das automatisch eine Einzahlung bucht |
+| **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Überweisungen für Verkehr/Hotel (geplant/überwiesen), Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen; Ziel jederzeit nachträglich änderbar |
 | **Zahlungen** | Einzahlungen und Auslagen (jemand hat für alle vorgezahlt, z. B. Weihnachtsfeier) |
 | **Leute** | Mitglieder anlegen/aktiv schalten, Detailansicht mit Saldo, Fehlterminen, Historie; Start-Saldo (Bestandsschuld oder Guthaben vor App-Start) |
 | **Mehr** | Umlage & Strafbetrag einstellen, Backup exportieren/importieren, alles zurücksetzen |
@@ -35,7 +36,7 @@ statischen Webserver ausliefern).
 Alle Beträge in Cent-genau gerundet (2 Nachkommastellen), Anzeige als
 Euro via `toLocaleString('de-DE')`.
 
-**Geschuldet pro Person** (`owedByMember`, app.js:181):
+**Geschuldet pro Person** (`owedByMember`, app.js:185):
 
 ```
 je Treffen:
@@ -45,13 +46,13 @@ je Treffen:
 + Sonderumlagen (z. B. verteilter Ausflug-Fehlbetrag)
 ```
 
-**Gezahlt pro Person** (`paidByMember`, app.js:196):
+**Gezahlt pro Person** (`paidByMember`, app.js:200):
 
 ```
 Einzahlungen + Auslagen + vorgestreckte Ausgaben bei Ausflügen
 ```
 
-**Saldo** (`balanceOf`, app.js:206):
+**Saldo** (`balanceOf`, app.js:210):
 
 ```
 Saldo = Start-Saldo + Gezahlt - Geschuldet
@@ -68,6 +69,12 @@ schuldet ihr.
   Ausflug-Abhebungen → der Betrag, der noch zur Bank soll. Alles
   eingenommene Bargeld muss aufs Konto; Guthaben oder Schulden der
   Mitglieder mindern den Betrag nicht.
+- Ausflug-Überweisungen: Kosten wie Verkehr oder Hotel werden am Ausflug
+  erfasst, zunächst als geplant. Per Klick auf „überwiesen" (oder Haken
+  im Formular) gilt die Überweisung als abgeflossen und taucht in der
+  Überweisungs-Historie im Überblick auf („→ Hotel · Ausflug …"). Das
+  ist ein eigener Kreis (Sparbuch → Planer) und berührt „Noch zu
+  überweisen" der Stammtisch-Kasse nicht.
 - Ausflug: `rest = abgehoben + vorgestreckt − ausgaben`. Ist `rest`
   negativ (Fehlbetrag), kann er per Klick auf die gewählten Mitglieder
   verteilt werden: Betrag / Anzahl, auf 2 Stellen gerundet; das letzte
@@ -75,7 +82,7 @@ schuldet ihr.
   geht. Jeder Anteil landet als Sonderumlage in `state.dues` und taucht
   damit im Saldo auf.
 
-**Ort-Rotation** (app.js:262): aktive Mitglieder bilden eine Reihenfolge,
+**Ort-Rotation** (app.js:271): aktive Mitglieder bilden eine Reihenfolge,
 der Zeiger zeigt auf den nächsten "Bestimmer" (wer den Ort aussucht).
 Nach dem Treffen rückt der Bestimmer ans Ende. Wird jemand anderes
 eingetragen, wandert auch dieser ans Ende — so gibt es keine doppelten
@@ -101,8 +108,8 @@ Der Service Worker (`sw.js`) cached alle App-Dateien bei der Installation
 und bedient GET-Anfragen nach dem Stale-While-Revalidate-Prinzip: erst
 Cache, parallel Netz — die Antwort aktualisiert den Cache für den
 nächsten Start. Offline funktioniert dadurch alles außer dem allerersten
-Aufruf. Bei Änderungen an den Dateien die `CACHE_NAME`-Version hochziehen
-(z. B. `stt-kasse-v8`), sonst sieht man die alte Version.
+Aufruf. Bei Änderungen an den Dateien die `CACHE_NAME`-Version
+hochzählen (z. B. von v13 auf v14), sonst sieht man die alte Version.
 
 ## Backup
 
@@ -120,7 +127,7 @@ members:   { id, name, active, initialBalance }
 meetings:  { id, date, title, amount, type, attendance: { memberIds: 'present'|'excused'|'absent' }, ... }
 payments:  { id, memberId, amount, date, note }
 advances:  { id, memberId, amount, date, note }   // Auslagen
-trips:     { id, date, title, withdrawals, expenses, distributed }
+trips:     { id, date, title, withdrawals, expenses, bankTransfers, distributed }
 transfers: { id, date, amount, kind: 'deposit' }  // zur Bank überwiesen
 dues:      { id, memberId, amount, date, tripId } // Sonderumlagen
 rotation:  { order: [memberIds], pos }
