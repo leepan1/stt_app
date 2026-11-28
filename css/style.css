@@ -201,6 +201,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
 
 .txt-pos { color: var(--green); }
 .txt-neg { color: var(--red); }
+.mf-balance { font-size: 0.85rem; margin-left: 6px; font-variant-numeric: tabular-nums; }
 
 .badge-xmas { background: #fdecea; color: #b03a2e; }
 .badge-trip { background: #e8f0fe; color: #1a56b0; }

@@ -1,0 +1,132 @@
+# Stammtisch-Kasse
+
+Eine kleine PWA (Progressive Web App) zur Verwaltung der Stammtisch-Kasse:
+Anwesenheit, Umlagen, Strafen, Ausflüge, Einzahlungen und Kontostand —
+komplett offline im Browser, ohne Server und ohne Anmeldung.
+
+## Aufbau
+
+```
+index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
+css/style.css   Styling (mobil-first, Dark-Header, Cards)
+js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
+sw.js           Service Worker für Offline-Fähigkeit (Cache "stt-kasse-v7")
+manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
+icons/icon.svg  App-Icon
+```
+
+Die ganze Logik steckt in `js/app.js` (~1700 Zeilen, Vanilla JS ohne
+Abhängigkeiten, keine Build-Step nötig — Dateien einfach von einem
+statischen Webserver ausliefern).
+
+## Bedienung (Tab-Leiste)
+
+| Tab | Funktion |
+|---|---|
+| **Überblick** | Kontostände aller Aktiven, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag, nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet), Ort-Rotation ("wer bestimmt") |
+| **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person: anwesend, entschuldigt, unentschuldigt fehlend |
+| **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen |
+| **Zahlungen** | Einzahlungen und Auslagen (jemand hat für alle vorgezahlt, z. B. Weihnachtsfeier) |
+| **Leute** | Mitglieder anlegen/aktiv schalten, Detailansicht mit Saldo, Fehlterminen, Historie; Start-Saldo (Bestandsschuld oder Guthaben vor App-Start) |
+| **Mehr** | Umlage & Strafbetrag einstellen, Backup exportieren/importieren, alles zurücksetzen |
+
+## Wie gerechnet wird
+
+Alle Beträge in Cent-genau gerundet (2 Nachkommastellen), Anzeige als
+Euro via `toLocaleString('de-DE')`.
+
+**Geschuldet pro Person** (`owedByMember`, app.js:181):
+
+```
+je Treffen:
+  anwesend oder entschuldigt  ->  Umlage des Treffens
+  unentschuldigt gefehlt      ->  Umlage + Strafe (Einstellungen)
+  nicht eingetragen           ->  nichts
++ Sonderumlagen (z. B. verteilter Ausflug-Fehlbetrag)
+```
+
+**Gezahlt pro Person** (`paidByMember`, app.js:196):
+
+```
+Einzahlungen + Auslagen + vorgestreckte Ausgaben bei Ausflügen
+```
+
+**Saldo** (`balanceOf`, app.js:206):
+
+```
+Saldo = Start-Saldo + Gezahlt - Geschuldet
+```
+
+Negativ = die Person schuldet dem Stammtisch, positiv = der Stammtisch
+schuldet ihr.
+
+**Kassen-/Bank-Logik:**
+
+- `totalCash()` — Summe aller Einzahlungen (alles eingenommene Bargeld,
+  inkl. der über die „bezahlt"-Haken gebuchten Treffen-Umlagen)
+- `pendingTransfer()` = Einzahlungen − bereits überwiesene Beträge −
+  Ausflug-Abhebungen → der Betrag, der noch zur Bank soll. Alles
+  eingenommene Bargeld muss aufs Konto; Guthaben oder Schulden der
+  Mitglieder mindern den Betrag nicht.
+- Ausflug: `rest = abgehoben + vorgestreckt − ausgaben`. Ist `rest`
+  negativ (Fehlbetrag), kann er per Klick auf die gewählten Mitglieder
+  verteilt werden: Betrag / Anzahl, auf 2 Stellen gerundet; das letzte
+  Mitglied bekommt den Restbetrag, damit nichts durch Rundung verloren
+  geht. Jeder Anteil landet als Sonderumlage in `state.dues` und taucht
+  damit im Saldo auf.
+
+**Ort-Rotation** (app.js:262): aktive Mitglieder bilden eine Reihenfolge,
+der Zeiger zeigt auf den nächsten "Bestimmer" (wer den Ort aussucht).
+Nach dem Treffen rückt der Bestimmer ans Ende. Wird jemand anderes
+eingetragen, wandert auch dieser ans Ende — so gibt es keine doppelten
+Züge.
+
+## Datenspeicherung
+
+- **Primär: IndexedDB** (Datenbank `stt-kasse`, Store `kv`, Schlüssel
+  `state`). Das gesamte `state`-Objekt liegt als ein Eintrag vor; `save()`
+  schreibt debounced (gebündelt).
+- **Fallback: localStorage** (Schlüssel `stt-kasse-v1`), falls IndexedDB
+  nicht verfügbar ist (z. B. privater Modus). Alte localStorage-Daten
+  werden beim Start automatisch nach IndexedDB migriert.
+- Beim Start fragt die App persistenten Speicher an
+  (`navigator.storage.persist()`), damit der Browser die Daten nicht
+  unter Speicherdruck löscht.
+- `normalizeState()` ergänzt fehlende Felder und migriert alte
+  Datenformate (z. B. `attendees`-Array → `attendance`-Objekt).
+
+## Offline & Cache
+
+Der Service Worker (`sw.js`) cached alle App-Dateien bei der Installation
+und bedient GET-Anfragen nach dem Stale-While-Revalidate-Prinzip: erst
+Cache, parallel Netz — die Antwort aktualisiert den Cache für den
+nächsten Start. Offline funktioniert dadurch alles außer dem allerersten
+Aufruf. Bei Änderungen an den Dateien die `CACHE_NAME`-Version hochziehen
+(z. B. `stt-kasse-v8`), sonst sieht man die alte Version.
+
+## Backup
+
+Daten liegen nur **in dem jeweiligen Browser/Gerät** — es gibt keinen
+Server. Deshalb unter *Mehr → Backup* regelmäßig als JSON-Datei
+exportieren (z. B. in eine Chat-Gruppe schicken). Die App merkt sich das
+Datum der letzten Sicherung und warnt ab 30 Tagen bzw. wenn nie
+exportiert wurde. Import überschreibt nach Rückfrage alle vorhandenen
+Daten.
+
+## Datenmodell (Auszug)
+
+```js
+members:   { id, name, active, initialBalance }
+meetings:  { id, date, title, amount, type, attendance: { memberIds: 'present'|'excused'|'absent' }, ... }
+payments:  { id, memberId, amount, date, note }
+advances:  { id, memberId, amount, date, note }   // Auslagen
+trips:     { id, date, title, withdrawals, expenses, distributed }
+transfers: { id, date, amount, kind: 'deposit' }  // zur Bank überwiesen
+dues:      { id, memberId, amount, date, tripId } // Sonderumlagen
+rotation:  { order: [memberIds], pos }
+settings:  { dues, penalty, bankBalance, lastBackup }
+```
+
+Standardwerte: Umlage 30 € pro Treffen, Strafe 30 € je unentschuldigtem
+Fehlen (in *Mehr* änderbar; gilt für neue Treffen bzw. global für die
+Strafe).

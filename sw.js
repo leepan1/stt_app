@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stt-kasse-v7';
+const CACHE_NAME = 'stt-kasse-v10';
 const ASSETS = [
   './',
   './index.html',

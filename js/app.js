@@ -246,6 +246,11 @@ function pendingTransfer() {
   return totalCash() - sumDeposits() - sumWithdrawals();
 }
 
+/* Bargeld-Einnahmen aus den Treffen (über die „bezahlt"-Haken gebucht) */
+function meetingCash() {
+  return state.payments.reduce((sum, p) => (p.meetingId ? sum + p.amount : sum), 0);
+}
+
 function tripNumbers(trip) {
   const abgehoben = (trip.withdrawals || []).reduce((s, w) => s + w.amount, 0);
   const ausgaben = (trip.expenses || []).reduce((s, e) => s + e.amount, 0);
@@ -431,6 +436,7 @@ function renderDashboard() {
       <div class="card">
         <div class="sub">Noch zu überweisen</div>
         <div class="big-number ${pending > 0 ? 'neg' : 'pos'}">${fmt(pending)}</div>
+        <div class="sub" style="margin-top:4px;">Eingenommen: ${fmt(totalCash())} · davon aus Treffen: ${fmt(meetingCash())} · schon überwiesen: ${fmt(sumDeposits())} · abgehoben: ${fmt(sumWithdrawals())}</div>
         <button class="btn small" id="btn-book-transfer" style="margin-top:6px;" ${pending <= 0 ? 'disabled style="margin-top:6px; opacity:0.4;"' : ''}>Als überwiesen buchen</button>
       </div>
     </div>
@@ -662,6 +668,12 @@ function meetingForm(editId) {
     ? (id) => statusOf(meeting, id) || 'present'
     : (id) => 'present';
 
+  /* Wer hat den Betrag für dieses Treffen schon bezahlt?
+     (Erfasst über die Zahlungen mit meetingId) */
+  const paidSet = new Set(
+    meeting ? state.payments.filter((p) => p.meetingId === meeting.id).map((p) => p.memberId) : []
+  );
+
   openModal(`
     <h2>${meeting ? 'Treffen bearbeiten' : 'Neues Treffen'}</h2>
     <div class="field">
@@ -710,11 +722,17 @@ function meetingForm(editId) {
           const st = current(m.id);
           return `
           <div class="check-row">
-            <span>${esc(m.name)}</span>
-            <button type="button" class="btn small status-btn ${STATUS[st].cls}" data-member="${m.id}" data-status="${st}">${STATUS[st].label}</button>
+            <span>${esc(m.name)} <span class="mf-balance" data-member="${m.id}"></span></span>
+            <span style="display:flex; align-items:center; gap:8px;">
+              <label style="display:flex; align-items:center; gap:4px; font-size:0.85rem; color:var(--muted);">
+                <input type="checkbox" class="paid-check" data-member="${m.id}" ${paidSet.has(m.id) ? 'checked' : ''}>bezahlt
+              </label>
+              <button type="button" class="btn small status-btn ${STATUS[st].cls}" data-member="${m.id}" data-status="${st}">${STATUS[st].label}</button>
+            </span>
           </div>`;
         }).join('')}
       </div>
+      <div class="sub" style="margin-top:4px;">Saldo nach diesem Termin: rot = muss zahlen, grün = Guthaben. „bezahlt" abhaken bucht automatisch eine Einzahlung.</div>
     </div>
     <div class="btn-row">
       <button class="btn secondary" id="mf-cancel">Abbrechen</button>
@@ -722,12 +740,39 @@ function meetingForm(editId) {
     </div>
   `);
 
+  /* Saldo nach diesem Termin je Person: aktueller Stand minus Umlage
+     (+ Strafe bei unentschuldigtem Fehlen). Wurde „bezahlt" abgehakt,
+     gleicht die kommende Einzahlung den Betrag aus. Rot = muss zahlen,
+     grün = Guthaben. */
+  const updateBalances = () => {
+    const amount = parseEuro(document.getElementById('mf-amount').value) || 0;
+    const penalty = state.settings.penalty;
+    document.querySelectorAll('.mf-balance').forEach((el) => {
+      const btn = document.querySelector('.status-btn[data-member="' + el.dataset.member + '"]');
+      const st = btn ? btn.dataset.status : 'present';
+      const paid = document.querySelector('.paid-check[data-member="' + el.dataset.member + '"]');
+      let due = 0;
+      if (st === 'present' || st === 'excused') due = amount;
+      else if (st === 'absent') due = amount + penalty;
+      const saldo = balanceOf(el.dataset.member) - (paid && paid.checked ? 0 : due);
+      if (saldo < 0) el.innerHTML = '<span class="txt-neg">-' + fmt(-saldo) + '</span>';
+      else if (saldo > 0) el.innerHTML = '<span class="txt-pos">+' + fmt(saldo) + '</span>';
+      else el.innerHTML = '<span class="sub">' + fmt(0) + '</span>';
+    });
+  };
+  updateBalances();
+  document.getElementById('mf-amount').addEventListener('input', updateBalances);
+  document.querySelectorAll('.paid-check').forEach((c) =>
+    c.addEventListener('change', updateBalances)
+  );
+
   document.querySelectorAll('.status-btn').forEach((btn) =>
     btn.addEventListener('click', () => {
       const next = STATUS_ORDER[(STATUS_ORDER.indexOf(btn.dataset.status) + 1) % STATUS_ORDER.length];
       btn.dataset.status = next;
       btn.textContent = STATUS[next].label;
       btn.className = 'btn small status-btn ' + STATUS[next].cls;
+      updateBalances();
     })
   );
 
@@ -749,6 +794,7 @@ function meetingForm(editId) {
     const type = document.getElementById('mf-type').value || 'treffen';
     const note = document.getElementById('mf-note').value.trim();
 
+    const meetingId = meeting ? meeting.id : uid();
     if (meeting) {
       meeting.title = title;
       meeting.date = date;
@@ -761,9 +807,21 @@ function meetingForm(editId) {
       meeting.chooser = chooser;
       if (chooser && chooserChanged) advanceRotation(chooser);
     } else {
-      state.meetings.push({ id: uid(), title, date, amount, type, note, location, chooser, attendance });
+      state.meetings.push({ id: meetingId, title, date, amount, type, note, location, chooser, attendance });
       if (chooser) advanceRotation(chooser);
     }
+
+    /* „bezahlt"-Abhakungen als Einzahlungen buchen. Vorher alle Zahlungen
+       zu diesem Treffen entfernen, damit Bearbeiten nichts doppelt bucht. */
+    state.payments = state.payments.filter((p) => p.meetingId !== meetingId);
+    const penalty = state.settings.penalty;
+    document.querySelectorAll('.paid-check:checked').forEach((c) => {
+      const memberId = c.dataset.member;
+      const due = attendance[memberId] === 'absent' ? amount + penalty : amount;
+      if (due > 0) {
+        state.payments.push({ id: uid(), memberId, amount: due, date, note: title, meetingId });
+      }
+    });
     save();
     closeModal();
     render();
