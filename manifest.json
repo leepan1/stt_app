@@ -1,0 +1,18 @@
+{
+  "name": "Stammtisch-Kasse",
+  "short_name": "Kasse",
+  "description": "Anwesenheit, Umlagen, Einzahlungen und Kontostand des Stammtischs",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f4f4f5",
+  "theme_color": "#2c3e50",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

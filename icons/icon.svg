@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#2c3e50"/>
+  <g fill="#f4f4f5">
+    <circle cx="170" cy="180" r="52"/>
+    <circle cx="342" cy="180" r="52"/>
+    <path d="M96 360c0-52 33-92 74-92s74 40 74 92v24H96v-24z"/>
+    <path d="M268 360c0-52 33-92 74-92s74 40 74 92v24H268v-24z"/>
+  </g>
+  <text x="256" y="452" font-family="Arial, sans-serif" font-size="96" font-weight="bold" fill="#f4f4f5" text-anchor="middle">€</text>
+</svg>
