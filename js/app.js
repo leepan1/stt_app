@@ -3,7 +3,7 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
-const BUILD_STAMP = '31.12.2026, 09:54 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
+const BUILD_STAMP = '31.12.2026, 09:58 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
@@ -804,6 +804,11 @@ function meetingForm(editId) {
       <button class="btn secondary" id="mf-cancel">Abbrechen</button>
       <button class="btn" id="mf-save">Speichern</button>
     </div>
+    <div style="margin-top:12px; text-align:center;">
+      <div class="sub">Bargeld von diesem Treffen</div>
+      <div class="big-number pos" id="mf-cash-sum"></div>
+      <div class="sub" id="mf-cash-count"></div>
+    </div>
   `);
 
   /* Saldo nach diesem Termin je Person. Beim Bearbeiten eines schon
@@ -829,6 +834,8 @@ function meetingForm(editId) {
 
   const updateBalances = () => {
     const amount = parseEuro(document.getElementById('mf-amount').value) || 0;
+    let cashSum = 0;
+    let cashCount = 0;
     document.querySelectorAll('.mf-balance').forEach((el) => {
       const mid = el.dataset.member;
       const btn = document.querySelector('.status-btn[data-member="' + mid + '"]');
@@ -843,11 +850,16 @@ function meetingForm(editId) {
       }
       const paying = paid && paid.checked ? paymentFor(mid, due) : 0;
       document.querySelector('.paid-amount[data-member="' + mid + '"]').textContent = paying ? fmt(paying) : '';
+      cashSum += paying;
+      if (paying) cashCount++;
       const saldo = Math.round((balanceOf(mid) - oldNet - due + paying) * 100) / 100;
       if (saldo < 0) el.innerHTML = '<span class="txt-neg">-' + fmt(-saldo) + '</span>';
       else if (saldo > 0) el.innerHTML = '<span class="txt-pos">+' + fmt(saldo) + '</span>';
       else el.innerHTML = '<span class="sub">' + fmt(0) + '</span>';
     });
+    document.getElementById('mf-cash-sum').textContent = fmt(cashSum);
+    document.getElementById('mf-cash-count').textContent =
+      cashCount === 1 ? '1 Person hat bezahlt' : cashCount + ' Personen haben bezahlt';
   };
   updateBalances();
   document.getElementById('mf-amount').addEventListener('input', updateBalances);

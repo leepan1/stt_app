@@ -11,7 +11,7 @@ index.html      Grundgerüst: Header, Tab-Leiste, Mountpunkt <main id="app">
 css/style.css   Styling (mobil-first, Dark-Header, Cards)
 js/app.js       Die komplette App: Datenmodell, Berechnungen, alle Views
 sw.js           Service Worker für Offline-Fähigkeit (Cache-Version wird
-                pro Änderung erhöht, aktuell v23)
+                pro Änderung erhöht, aktuell v24)
 manifest.json   PWA-Manifest (Name "Kasse", standalone, SVG-Icon)
 icons/icon.svg  App-Icon
 ```
@@ -29,7 +29,7 @@ selbst (Bearbeiten bzw. Löschen).
 | Tab | Funktion |
 |---|---|
 | **Überblick** | Kontostände aller Aktiven, offene Schulden, Guthaben, ausstehender Bank-Überweisungsbetrag (mit Aufschlüsselung), Überweisungs-Historie (auch Ausflug-Überweisungen), nächster Stammtisch-Termin (letzter Freitag im Monat, automatisch berechnet) |
-| **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person (Vorauswahl: fehlt; Roman: entschuldigt). Saldo-Vorschau je Person (rot = muss zahlen, grün = Guthaben) und „bezahlt"-Abhaken, das den gesamten fälligen Betrag (Rückstände + dieses Treffen) als Einzahlung bucht. Ort-Rotation ("wer bestimmt") |
+| **Treffen** | Treffen mit Datum, Umlage, Typ (Treffen / Weihnachtsfeier / Ausflug) und Anwesenheit je Person (Vorauswahl: fehlt; Roman: entschuldigt). Saldo-Vorschau je Person (rot = muss zahlen, grün = Guthaben) und „bezahlt"-Abhaken, das den gesamten fälligen Betrag (Rückstände + dieses Treffen) als Einzahlung bucht. Unter „Speichern" läuft die Summe der abgehakten Beträge mit (so viel Bargeld muss da sein). Ort-Rotation ("wer bestimmt") |
 | **Ausflüge** | Jahresausflug organisieren: Organisation auslosen, Abhebungen von der Bank, Überweisungen für Verkehr/Hotel (geplant/überwiesen), Ausgaben (wer hat vorgestreckt), Rest/Fehlbetrag, Fehlbetrag auf Mitglieder verteilen; Ziel jederzeit nachträglich änderbar |
 | **Zahlungen** | Einzahlungen und Auslagen (jemand hat für alle vorgezahlt, z. B. Weihnachtsfeier) |
 | **Leute** | Mitglieder anlegen/aktiv schalten, Detailansicht mit Saldo, Fehlterminen, Historie; Start-Saldo (Bestandsschuld oder Guthaben vor App-Start) |
