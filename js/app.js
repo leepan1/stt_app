@@ -3,14 +3,14 @@
 /* ================= Datenmodell & Speicherung ================= */
 
 const STORAGE_KEY = 'stt-kasse-v1';
-const BUILD_STAMP = '28.11.2026, 18:25 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
+const BUILD_STAMP = '31.12.2026, 09:54 Uhr'; // Stand der letzten Änderung (vor jedem Push aktualisieren)
 const DUES_DEFAULT = 30;    // Umlage pro Treffen
 const PENALTY_DEFAULT = 30; // Strafe je unentschuldigtem Fehlen
 
 let state = {
   members: [],   // { id, name, active, initialBalance } - Start-Saldo: Bestandsschuld (-) oder Guthaben (+) vor App-Start
   meetings: [],  // { id, date, title, amount, type: 'treffen'|'weihnachtsfeier'|'ausflug', note, location, chooser, attendance: {...} }
-  payments: [],  // { id, memberId, amount, date, note }
+  payments: [],  // { id, memberId, amount, date, note, meetingId? } - meetingId: über den „bezahlt"-Haken gebucht
   advances: [],  // { id, memberId, amount, date, note } - Auslagen: jemand hat für den Stammtisch gezahlt
   trips: [],     // { id, date, title, withdrawals: [{id, amount, note}], expenses: [{id, label, amount, paidBy}], distributed }
   transfers: [], // { id, date, amount, note, kind: 'deposit' } - zur Bank überwiesen
@@ -48,6 +48,21 @@ function normalizeState() {
     }
     if (!m.type) m.type = 'treffen';
   });
+  migratePaidInFull();
+}
+
+/* Einmalige Korrektur: Früher buchte der „bezahlt"-Haken nur die Umlage des
+   jeweiligen Treffens. Gemeint ist aber, dass alles Fällige bezahlt wurde —
+   zu niedrige Buchungen werden auf den damals offenen Betrag angehoben. */
+function migratePaidInFull() {
+  if (state.settings.paidInFull) return;
+  state.settings.paidInFull = true;
+  [...state.meetings].sort((a, b) => a.date.localeCompare(b.date)).forEach((mt) => {
+    state.payments.filter((p) => p.meetingId === mt.id).forEach((p) => {
+      p.amount = Math.max(p.amount, amountDue(p.memberId, mt.date, mt.id, chargeFor(mt, p.memberId)));
+    });
+  });
+  save();
 }
 
 /* ---- Speicherung: IndexedDB (robust, groß) mit localStorage-Fallback ---- */
@@ -214,6 +229,36 @@ function balanceOf(memberId) {
   return start + paidByMember(memberId) - owedByMember(memberId);
 }
 
+/* Belastung einer Person durch ein Treffen (Umlage, ggf. plus Strafe) */
+function chargeFor(meeting, memberId) {
+  const st = statusOf(meeting, memberId);
+  if (!st) return 0;
+  return meeting.amount + (st === 'absent' ? state.settings.penalty : 0);
+}
+
+/* Was eine Person bei einem Treffen insgesamt zu zahlen hat: alle
+   Rückstände bis zu diesem Datum plus die Belastung des Treffens selbst
+   (charge), abzüglich Guthaben. Bereits zu diesem Treffen gebuchte
+   Zahlungen zählen nicht mit. Spätere Termine werden nicht mitkassiert;
+   was später schon nachgezahlt wurde, ist nicht mehr fällig. */
+function amountDue(memberId, date, meetingId, charge) {
+  const member = state.members.find((m) => m.id === memberId);
+  const start = (member && member.initialBalance) || 0;
+  const openUntil = (limit) => {
+    const inTime = (x) => !limit || x.date <= limit;
+    const sum = (list) => list.reduce((s, x) => s + x.amount, 0);
+    const mine = (x) => x.memberId === memberId && inTime(x);
+    const owed = charge
+      + state.meetings.filter((m) => m.id !== meetingId && inTime(m)).reduce((s, m) => s + chargeFor(m, memberId), 0)
+      + sum(state.dues.filter(mine));
+    const paid = sum(state.payments.filter((p) => mine(p) && !(meetingId && p.meetingId === meetingId)))
+      + sum(state.advances.filter(mine))
+      + state.trips.filter(inTime).reduce((s, t) => s + sum((t.expenses || []).filter((e) => e.paidBy === memberId)), 0);
+    return owed - paid - start;
+  };
+  return Math.max(0, Math.round(Math.min(openUntil(date), openUntil(null)) * 100) / 100);
+}
+
 function unexcusedAbsences(memberId) {
   return state.meetings.filter((m) => statusOf(m, memberId) === 'absent').length;
 }
@@ -237,8 +282,6 @@ function totalCredit() {
   }, 0);
 }
 
-/* Noch nicht zur Bank überwiesene Einzahlungen (Abhebung werden abgezogen,
-   denn dieses Geld stammt aus der Bank, nicht von den Mitgliedern) */
 function sumDeposits() {
   return state.transfers.filter((t) => t.kind === 'deposit').reduce((sum, t) => sum + t.amount, 0);
 }
@@ -247,8 +290,10 @@ function sumWithdrawals() {
   return state.trips.reduce((sum, t) => sum + (t.withdrawals || []).reduce((s, w) => s + w.amount, 0), 0);
 }
 
+/* Bargeld von den Leuten, das noch zur Bank muss. Ausflug-Abhebungen sind
+   rein informativ: Das Geld kommt von der Bank, nicht aus diesem Bargeld. */
 function pendingTransfer() {
-  return totalCash() - sumDeposits() - sumWithdrawals();
+  return totalCash() - sumDeposits();
 }
 
 /* Bargeld-Einnahmen aus den Treffen (über die „bezahlt"-Haken gebucht) */
@@ -450,7 +495,7 @@ function renderDashboard() {
       <div class="card">
         <div class="sub">Noch zu überweisen</div>
         <div class="big-number ${pending > 0 ? 'neg' : 'pos'}">${fmt(pending)}</div>
-        <div class="sub" style="margin-top:4px;">Eingenommen: ${fmt(totalCash())} · davon aus Treffen: ${fmt(meetingCash())} · zur Bank überwiesen: ${fmt(sumDeposits())} · abgehoben: ${fmt(sumWithdrawals())}</div>
+        <div class="sub" style="margin-top:4px;">Eingenommen: ${fmt(totalCash())} · davon aus Treffen: ${fmt(meetingCash())} · zur Bank überwiesen: ${fmt(sumDeposits())} ${sumWithdrawals() ? '<br>Info: für Ausflüge von der Bank abgehoben: ' + fmt(sumWithdrawals()) : ''}</div>
         <button class="btn small" id="btn-book-transfer" style="margin-top:6px;" ${pending <= 0 ? 'disabled style="margin-top:6px; opacity:0.4;"' : ''}>Als überwiesen buchen</button>
       </div>
     </div>
@@ -746,14 +791,14 @@ function meetingForm(editId) {
             <span>${esc(m.name)} <span class="mf-balance" data-member="${m.id}"></span></span>
             <span style="display:flex; align-items:center; gap:8px;">
               <label style="display:flex; align-items:center; gap:4px; font-size:0.85rem; color:var(--muted);">
-                <input type="checkbox" class="paid-check" data-member="${m.id}" ${paidSet.has(m.id) ? 'checked' : ''}>bezahlt
+                <input type="checkbox" class="paid-check" data-member="${m.id}" ${paidSet.has(m.id) ? 'checked' : ''}>bezahlt <span class="paid-amount" data-member="${m.id}"></span>
               </label>
               <button type="button" class="btn small status-btn ${STATUS[st].cls}" data-member="${m.id}" data-status="${st}">${STATUS[st].label}</button>
             </span>
           </div>`;
         }).join('')}
       </div>
-      <div class="sub" style="margin-top:4px;">Saldo nach diesem Termin: rot = muss zahlen, grün = Guthaben. „bezahlt" abhaken bucht automatisch eine Einzahlung.</div>
+      <div class="sub" style="margin-top:4px;">Saldo nach diesem Termin: rot = muss zahlen, grün = Guthaben. „bezahlt" abhaken bucht den gesamten fälligen Betrag (Rückstände + dieses Treffen) als Einzahlung.</div>
     </div>
     <div class="btn-row">
       <button class="btn secondary" id="mf-cancel">Abbrechen</button>
@@ -765,9 +810,25 @@ function meetingForm(editId) {
      gespeicherten Treffens sind dessen Belastung und evtl. gebuchte
      Zahlungen bereits im Saldo enthalten — sie werden herausgerechnet,
      damit nichts doppelt zählt. Rot = muss zahlen, grün = Guthaben. */
+  const penalty = state.settings.penalty;
+  const oldPaidOf = (mid) => (meeting ? state.payments : [])
+    .filter((p) => p.meetingId === meeting.id && p.memberId === mid)
+    .reduce((s, p) => s + p.amount, 0);
+
+  /* Betrag, den der „bezahlt"-Haken bucht. Ein bereits gebuchter und nicht
+     angetasteter Haken behält seinen Betrag (nur Änderungen an Umlage oder
+     Anwesenheit wirken sich aus), sonst wird alles Fällige gebucht. */
+  const touched = new Set();
+  const paymentFor = (mid, charge) => {
+    if (paidSet.has(mid) && !touched.has(mid)) {
+      return Math.max(0, Math.round((oldPaidOf(mid) + charge - chargeFor(meeting, mid)) * 100) / 100);
+    }
+    const date = document.getElementById('mf-date').value || todayISO();
+    return amountDue(mid, date, meeting ? meeting.id : null, charge);
+  };
+
   const updateBalances = () => {
     const amount = parseEuro(document.getElementById('mf-amount').value) || 0;
-    const penalty = state.settings.penalty;
     document.querySelectorAll('.mf-balance').forEach((el) => {
       const mid = el.dataset.member;
       const btn = document.querySelector('.status-btn[data-member="' + mid + '"]');
@@ -778,14 +839,11 @@ function meetingForm(editId) {
       else if (st === 'absent') due = amount + penalty;
       let oldNet = 0; // Zahlungen minus Belastung dieses Treffens (schon im Saldo)
       if (meeting) {
-        const oldSt = meeting.attendance ? meeting.attendance[mid] : undefined;
-        const oldCharge = oldSt ? meeting.amount + (oldSt === 'absent' ? penalty : 0) : 0;
-        const oldPaid = state.payments
-          .filter((p) => p.meetingId === meeting.id && p.memberId === mid)
-          .reduce((s, p) => s + p.amount, 0);
-        oldNet = oldPaid - oldCharge;
+        oldNet = oldPaidOf(mid) - chargeFor(meeting, mid);
       }
-      const saldo = balanceOf(mid) - oldNet - (paid && paid.checked ? 0 : due);
+      const paying = paid && paid.checked ? paymentFor(mid, due) : 0;
+      document.querySelector('.paid-amount[data-member="' + mid + '"]').textContent = paying ? fmt(paying) : '';
+      const saldo = Math.round((balanceOf(mid) - oldNet - due + paying) * 100) / 100;
       if (saldo < 0) el.innerHTML = '<span class="txt-neg">-' + fmt(-saldo) + '</span>';
       else if (saldo > 0) el.innerHTML = '<span class="txt-pos">+' + fmt(saldo) + '</span>';
       else el.innerHTML = '<span class="sub">' + fmt(0) + '</span>';
@@ -793,8 +851,9 @@ function meetingForm(editId) {
   };
   updateBalances();
   document.getElementById('mf-amount').addEventListener('input', updateBalances);
+  document.getElementById('mf-date').addEventListener('input', updateBalances);
   document.querySelectorAll('.paid-check').forEach((c) =>
-    c.addEventListener('change', updateBalances)
+    c.addEventListener('change', () => { touched.add(c.dataset.member); updateBalances(); })
   );
 
   document.querySelectorAll('.status-btn').forEach((btn) =>
@@ -816,7 +875,8 @@ function meetingForm(editId) {
       toast('Datum und Betrag angeben');
       return;
     }
-    const attendance = {};
+    /* Inzwischen inaktive Leute stehen nicht im Formular: Eintrag behalten */
+    const attendance = meeting ? { ...meeting.attendance } : {};
     document.querySelectorAll('.status-btn').forEach((btn) => {
       attendance[btn.dataset.member] = btn.dataset.status;
     });
@@ -824,6 +884,13 @@ function meetingForm(editId) {
     const chooser = document.getElementById('mf-chooser').value || null;
     const type = document.getElementById('mf-type').value || 'treffen';
     const note = document.getElementById('mf-note').value.trim();
+
+    /* Beträge der „bezahlt"-Haken ermitteln, solange der alte Stand noch gilt */
+    const booked = [...document.querySelectorAll('.paid-check:checked')].map((c) => {
+      const memberId = c.dataset.member;
+      const charge = attendance[memberId] === 'absent' ? amount + penalty : amount;
+      return { memberId, amount: paymentFor(memberId, charge) };
+    });
 
     const meetingId = meeting ? meeting.id : uid();
     if (meeting) {
@@ -844,13 +911,11 @@ function meetingForm(editId) {
 
     /* „bezahlt"-Abhakungen als Einzahlungen buchen. Vorher alle Zahlungen
        zu diesem Treffen entfernen, damit Bearbeiten nichts doppelt bucht. */
-    state.payments = state.payments.filter((p) => p.meetingId !== meetingId);
-    const penalty = state.settings.penalty;
-    document.querySelectorAll('.paid-check:checked').forEach((c) => {
-      const memberId = c.dataset.member;
-      const due = attendance[memberId] === 'absent' ? amount + penalty : amount;
-      if (due > 0) {
-        state.payments.push({ id: uid(), memberId, amount: due, date, note: title, meetingId });
+    const inForm = new Set(activeMembers.map((m) => m.id));
+    state.payments = state.payments.filter((p) => p.meetingId !== meetingId || !inForm.has(p.memberId));
+    booked.forEach((b) => {
+      if (b.amount > 0) {
+        state.payments.push({ id: uid(), memberId: b.memberId, amount: b.amount, date, note: title, meetingId });
       }
     });
     save();
@@ -1206,7 +1271,7 @@ function withdrawForm(tripId) {
   const t = state.trips.find((x) => x.id === tripId);
   openModal(`
     <h2>Abhebung erfassen</h2>
-    <div class="sub" style="margin-bottom:12px;">Geld von der Bank abgehoben für „${esc(t.title)}“. Zählt als weniger zu überweisender Betrag.</div>
+    <div class="sub" style="margin-bottom:12px;">Geld von der Bank abgehoben für „${esc(t.title)}“. Nur zur Info: ändert weder „Noch zu überweisen“ noch den Bankstand.</div>
     <div class="field">
       <label>Betrag (€)</label>
       <input type="number" id="wf-amount" inputmode="decimal" step="0.01" min="0" placeholder="z. B. 200.00">
